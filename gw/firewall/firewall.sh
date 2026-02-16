@@ -86,9 +86,32 @@ iptables -A FORWARD -i eth0 -o eth2 -d 172.1.8.0/24 -p udp --sport 53 -m conntra
 iptables -A FORWARD -i eth2 -o eth0 -s 172.1.8.0/24 -p udp --dport 123 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
 iptables -A FORWARD -i eth0 -o eth2 -d 172.1.8.0/24 -p udp --sport 123 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 
-# P4. Permitir acceso a LDAP desde DMZ
+# P4.1 Permitir acceso a LDAP desde DMZ
 iptables -A FORWARD -i eth2 -o eth3 -s 172.1.8.0/24 -d 172.2.8.2 -p tcp --dport 389 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
 iptables -A FORWARD -i eth3 -o eth2 -s 172.2.8.2 -d 172.1.8.0/24 -p tcp --sport 389 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+# Regla P4.2.1 Permitir acceso WAN (eth1) a servidor VPN
+iptables -A INPUT -i eth1 -p udp --dport 1194 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+iptables -A OUTPUT -o eth1 -p udp --sport 1194 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+# Permitir que el openvpn en el GW consulte al servidor LDAP
+iptables -A OUTPUT -o eth3 -d 172.2.8.2 -p tcp --dport 389 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+iptables -A INPUT -i eth3 -s 172.2.8.2 -p tcp --sport 389 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+# Regla P4.2.2 Permitir acceso de VPN-net a http de la DMZ
+iptables -A FORWARD -i tun0 -o eth2 -s 172.3.8.0/24 -d 172.1.8.3 -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+iptables -A FORWARD -i eth2 -o tun0 -s 172.1.8.3 -d 172.3.8.0/24 -p tcp -m multiport --sports 80,443 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+# Regla P4.2.3 Permitir acceso de VPN-net a IDP de la LAN
+iptables -A FORWARD -i tun0 -o eth3 -s 172.3.8.0/24 -d 172.2.8.2 -p tcp --dport 389 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+iptables -A FORWARD -i eth3 -o tun0 -s 172.2.8.2 -d 172.3.8.0/24 -p tcp --sport 389 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+# Permitir ping desde VPN a IDP
+iptables -A FORWARD -i tun0 -o eth3 -s 172.3.8.0/24 -d 172.2.8.2 -p icmp --icmp-type echo-request -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+
+# Permitir la respuesta
+iptables -A FORWARD -i eth3 -o tun0 -s 172.2.8.2 -d 172.3.8.0/24 -p icmp --icmp-type echo-reply -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
 
 ##### Logs para depurar
 iptables -A INPUT -j LOG --log-prefix "ARY-INPUT: "

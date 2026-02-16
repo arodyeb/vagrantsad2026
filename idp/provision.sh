@@ -46,5 +46,7 @@ echo "[*] Cargando grupos..."
 ldapadd -x -D "cn=admin,dc=ary,dc=org" -w $LDAP_PASS -f "$DB_DIR/grupos.ldif" -c
 echo "[*] Cargando usuarios..."
 ldapadd -x -D "cn=admin,dc=ary,dc=org" -w $LDAP_PASS -f "$DB_DIR/users.ldif" -c
+echo "[*] Cargando usuarios de vpn..."
+ldapadd -x -D "cn=admin,dc=ary,dc=org" -w $LDAP_PASS -f "$DB_DIR/vpn_users.ldif" -c
 
 echo "------ FIN ------"
