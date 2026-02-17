@@ -72,19 +72,37 @@ iptables -A FORWARD -i eth2 -o eth3 -s 172.1.8.3 -d 172.2.8.0/24 -p tcp --sport 
 iptables -A FORWARD -i eth3 -o eth2 -s 172.2.8.10 -d 172.1.8.0/24 -p tcp --dport 22 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
 iptables -A FORWARD -i eth2 -o eth3 -s 172.1.8.0/24 -d 172.2.8.10 -p tcp --sport 22 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 
-# R4. Permitir salir tráfico de la LAN
-iptables -A FORWARD -i eth3 -o eth0 -s 172.2.8.0/24 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
-iptables -A FORWARD -i eth0 -o eth3 -d 172.2.8.0/24 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+# R4.v2. Permitir salir tráfico procedente de la LAN
+#------------------------------------------------------
+# R4.v2.1. Tráfico web saliente ha de pasar por el proxy
+iptables -A FORWARD -i eth3 -o eth2 -s 172.2.8.0/24 -d 172.1.8.2 -p tcp --dport 3128 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+iptables -A FORWARD -i eth2 -o eth3 -s 172.1.8.2 -d 172.2.8.0/24 -p tcp --sport 3128 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+# R4.v2.2. Permitir consultas DNS directas (sin proxy) tanto UDP (rápidas) como TCP (consultas grandes / DNSSEC)
+iptables -A FORWARD -i eth3 -o eth0 -s 172.2.8.0/24 -p udp --dport 53 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+iptables -A FORWARD -i eth0 -o eth3 -d 172.2.8.0/24 -p udp --sport 53 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A FORWARD -i eth3 -o eth0 -s 172.2.8.0/24 -p tcp --dport 53 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+iptables -A FORWARD -i eth0 -o eth3 -d 172.2.8.0/24 -p tcp --sport 53 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+# R4.v2.3. Permitir consultas NTP (reloj)
+iptables -A FORWARD -i eth3 -o eth0 -s 172.2.8.0/24 -p udp --dport 123 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+iptables -A FORWARD -i eth0 -o eth3 -d 172.2.8.0/24 -p udp --sport 123 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+# R4.v2.4. Permitir pings salientes para depuración
+iptables -A FORWARD -i eth3 -o eth0 -s 172.2.8.0/24 -p icmp --icmp-type echo-request -j ACCEPT
+iptables -A FORWARD -i eth0 -o eth3 -d 172.2.8.0/24 -p icmp --icmp-type echo-reply -j ACCEPT
 
-# R5. Permitir salir tráfico de la DMZ (sólo http/https/udp dns/ntp protocolo udp puerto 123)
-iptables -A FORWARD -i eth2 -o eth0 -s 172.1.8.0/24 -p tcp --dport 80 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
-iptables -A FORWARD -i eth0 -o eth2 -d 172.1.8.0/24 -p tcp --sport 80 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-iptables -A FORWARD -i eth2 -o eth0 -s 172.1.8.0/24 -p tcp --dport 443 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
-iptables -A FORWARD -i eth0 -o eth2 -d 172.1.8.0/24 -p tcp --sport 443 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+# R5. Salida de tráfico de la DMZ
+# -----------------------------------------
 iptables -A FORWARD -i eth2 -o eth0 -s 172.1.8.0/24 -p udp --dport 53 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
 iptables -A FORWARD -i eth0 -o eth2 -d 172.1.8.0/24 -p udp --sport 53 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A FORWARD -i eth2 -o eth0 -s 172.1.8.0/24 -p tcp --dport 53 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+iptables -A FORWARD -i eth0 -o eth2 -d 172.1.8.0/24 -p tcp --sport 53 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 iptables -A FORWARD -i eth2 -o eth0 -s 172.1.8.0/24 -p udp --dport 123 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
 iptables -A FORWARD -i eth0 -o eth2 -d 172.1.8.0/24 -p udp --sport 123 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+iptables -A FORWARD -i eth2 -o eth0 -s 172.1.8.0/24 -p icmp --icmp-type echo-request -j ACCEPT
+iptables -A FORWARD -i eth0 -o eth2 -d 172.1.8.0/24 -p icmp --icmp-type echo-reply -j ACCEPT
+
+################################################
+# Reglas para el resto de prácticas
+################################################
 
 # P4.1 Permitir acceso a LDAP desde DMZ
 iptables -A FORWARD -i eth2 -o eth3 -s 172.1.8.0/24 -d 172.2.8.2 -p tcp --dport 389 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
@@ -112,6 +130,9 @@ iptables -A FORWARD -i tun0 -o eth3 -s 172.3.8.0/24 -d 172.2.8.2 -p icmp --icmp-
 # Permitir la respuesta
 iptables -A FORWARD -i eth3 -o tun0 -s 172.2.8.2 -d 172.3.8.0/24 -p icmp --icmp-type echo-reply -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 
+# Regla P6. Permitir acceso del proxy a Internet
+iptables -A FORWARD -i eth2 -o eth0 -s 172.1.8.2 -p tcp -m multiport --dports 80,443 -m conntrack --ctstate NEW,ESTABLISHED -j ACCEPT
+iptables -A FORWARD -i eth0 -o eth2 -d 172.1.8.2 -p tcp -m multiport --sports 80,443 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
 
 ##### Logs para depurar
 iptables -A INPUT -j LOG --log-prefix "ARY-INPUT: "
